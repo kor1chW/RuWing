@@ -23,7 +23,7 @@ $base = "https://github.com/$Owner/$Repo"
 $category = if ($Stable) { 'release' } else { 'preRelease' }
 $mod = [ordered]@{
     id = 'com.ruwing.nuclearoption'
-    displayName = 'RuWing • Русификатор Nuclear Option'
+    displayName = 'RuWing — Russian Language Pack'
     description = 'Русификатор Nuclear Option. Переключение языка в настройках игры, кириллица и подгонка подписей под размер элементов интерфейса.'
     tags = @('mod', 'QoL', 'Localization')
     urls = @([ordered]@{ name = 'info'; url = $base })
