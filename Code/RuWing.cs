@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Collections.Generic;
 using BepInEx;
 using BepInEx.Configuration;
+using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
@@ -11,12 +12,12 @@ using UnityEngine.TextCore.LowLevel;
 using TMPro;
 using Object=UnityEngine.Object;
 
-[assembly: AssemblyVersion("0.2.3.0")]
-[assembly: AssemblyFileVersion("0.2.3.0")]
+[assembly: AssemblyVersion("0.2.5.0")]
+[assembly: AssemblyFileVersion("0.2.5.0")]
 [assembly: AssemblyTitle("RuWing")]
 [assembly: AssemblyDescription("Russian interface for Nuclear Option")]
 namespace RuWing {
-    [BepInPlugin("com.ruwing.nuclearoption","RuWing","0.2.3")]
+    [BepInPlugin("com.ruwing.nuclearoption","RuWing","0.2.5")]
     [BepInProcess("NuclearOption.exe")]
     public sealed class Plugin:BaseUnityPlugin {
         internal Font regular;
@@ -26,11 +27,16 @@ namespace RuWing {
         readonly Dictionary<Graphic,Label> labels=new Dictionary<Graphic,Label>();
         readonly List<Graphic> expired=new List<Graphic>();
         readonly Queue<Label> pending=new Queue<Label>();
+        readonly Queue<Graphic> enabledGraphics=new Queue<Graphic>();
+        readonly HashSet<Graphic> enabledSet=new HashSet<Graphic>();
         readonly Dictionary<Canvas,int> counts=new Dictionary<Canvas,int>();
+        readonly Dictionary<Material,Material> glowMaterials=new Dictionary<Material,Material>();
         readonly List<Button> switches=new List<Button>();
         Canvas[] canvases=new Canvas[0];
         float checkScenes,checkObjects;
         bool active,ready;
+        static Plugin instance;
+        Harmony harmony;
         int errors;
         void Awake(){
             if(Application.isBatchMode){enabled=false;return;}
@@ -73,6 +79,17 @@ namespace RuWing {
                     throw new Exception("Missing glyphs: "+missing);
                 SceneManager.sceneLoaded+=Loaded;
                 ready=true;
+                instance=this;
+                try{
+                    harmony=new Harmony("com.ruwing.nuclearoption.ui");
+                    var enable=AccessTools.Method(typeof(Graphic),"OnEnable");
+                    harmony.Patch(enable,postfix:new HarmonyMethod(typeof(Plugin),"GraphicEnabled"));
+                    harmony.Patch(AccessTools.DeclaredMethod(typeof(TextMeshProUGUI),"OnEnable"),postfix:new HarmonyMethod(typeof(Plugin),"GraphicEnabled"));
+                    harmony.Patch(AccessTools.DeclaredMethod(typeof(Text),"OnEnable"),postfix:new HarmonyMethod(typeof(Plugin),"GraphicEnabled"));
+                    Canvas.preWillRenderCanvases+=BeforeCanvasRender;
+                    Canvas.willRenderCanvases+=BeforeCanvasRender;
+                    Logger.LogInfo("Immediate UI discovery enabled.");
+                }catch(Exception e){Logger.LogWarning("Immediate UI discovery unavailable; periodic discovery remains active: "+e);}
                 Logger.LogInfo("RuWing Mono ready. Russian="+active);
             }catch(Exception e){Logger.LogError("RuWing disabled, no labels modified: "+e); enabled=false;}
         }
@@ -92,9 +109,53 @@ namespace RuWing {
             Logger.LogInfo("Russian="+active);
         }
         void Warn(Exception e){if(errors++<4)Logger.LogWarning(e);}
+        static void GraphicEnabled(Graphic __instance){
+            if(instance && instance.ready && instance.active && __instance && (__instance is TMP_Text || __instance is Text) && instance.enabledSet.Add(__instance))
+                instance.enabledGraphics.Enqueue(__instance);
+        }
+        void Observe(Graphic graphic){
+            if(!graphic || !(graphic is TMP_Text || graphic is Text) || labels.ContainsKey(graphic))return;
+            try{
+                var label=new Label(this,graphic);
+                labels.Add(graphic,label);
+                label.Hook();
+            }catch(Exception e){Warn(e);}
+        }
+        void BeforeCanvasRender(){if(ready && active){DiscoverEnabled();FlushPending();}}
+        void DiscoverEnabled(){
+            int amount=enabledGraphics.Count;
+            for(int i=0;i<amount;i++){
+                var graphic=enabledGraphics.Dequeue();
+                enabledSet.Remove(graphic);
+                if(!graphic)continue;
+                Observe(graphic);
+                Label label;
+                if(labels.TryGetValue(graphic,out label))Queue(label);
+            }
+        }
+        void FlushPending(){
+            int amount=pending.Count;
+            for(int i=0;i<amount;i++){
+                var label=pending.Dequeue();
+                label.queued=false;
+                try{label.Refresh();}catch(Exception e){Warn(e);}
+            }
+        }
         internal void Queue(Label label){
             if(label.queued || !active)return;
             label.queued=true;pending.Enqueue(label);
+        }
+        // Keep the game's glow, tint and shader while using the Russian atlas.
+        internal Material TranslationMaterial(TMP_FontAsset sourceFont,Material source){
+            if(!sourceFont || sourceFont.name!="Brass Mono Glow" || !source)return mono.material;
+            Material result;
+            if(glowMaterials.TryGetValue(source,out result) && result)return result;
+            result=new Material(source);result.hideFlags=HideFlags.HideAndDontSave;
+            result.SetTexture("_MainTex",mono.atlasTexture);
+            foreach(string property in new[]{"_GradientScale","_TextureWidth","_TextureHeight"})
+                if(result.HasProperty(property) && mono.material.HasProperty(property))result.SetFloat(property,mono.material.GetFloat(property));
+            glowMaterials[source]=result;
+            return result;
         }
         void LateUpdate(){
             if(!ready)return;
@@ -125,19 +186,11 @@ namespace RuWing {
                     if(!(graphic is TMP_Text || graphic is Text)||!graphic)continue;
                     Label known;
                     if(labels.TryGetValue(graphic,out known)){if(full)known.CheckRow();continue;}
-                    try{
-                        Label label=new Label(this,graphic);
-                        labels.Add(graphic,label);
-                        label.Hook();
-                    }catch(Exception e){Warn(e);}
+                    Observe(graphic);
                 }
             }
-            int amount=pending.Count;
-            for(int i=0;i<amount;i++){
-                var label=pending.Dequeue();
-                label.queued=false;
-                try{label.Refresh();}catch(Exception e){Warn(e);}
-            }
+            DiscoverEnabled();
+            FlushPending();
         }
         void AddLanguage(Transform left){
             if(!left || left.Find("RuWing.Language"))return;
@@ -169,9 +222,14 @@ namespace RuWing {
         void OnDestroy(){
             if(!ready)return;
             ready=false;
+            instance=null;
+            Canvas.preWillRenderCanvases-=BeforeCanvasRender;
+            Canvas.willRenderCanvases-=BeforeCanvasRender;
+            if(harmony!=null)harmony.UnpatchSelf();
             SceneManager.sceneLoaded-=Loaded;
             foreach(var kv in labels)if(kv.Key!=null){try{kv.Value.Detach();}catch(Exception e){Warn(e);}}
             foreach(var b in switches)if(b)Destroy(b.gameObject);
+            foreach(var material in glowMaterials.Values)if(material)Destroy(material);
             if(mono){Destroy(mono.material);foreach(var tex in mono.atlasTextures)if(tex)Destroy(tex);Destroy(mono);}
             if(regular)Destroy(regular);
         }

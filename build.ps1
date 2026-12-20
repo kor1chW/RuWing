@@ -11,6 +11,7 @@ foreach ($name in @('mscorlib','System','System.Core','netstandard','UnityEngine
     $opts += "/reference:$managed\$name.dll"
 }
 $opts += "/reference:$core\BepInEx.dll"
+$opts += "/reference:$core\0Harmony.dll"
 foreach ($folder in 'Fonts','Data') {
     foreach ($item in (Get-ChildItem (Join-Path $PSScriptRoot $folder) -File | Sort-Object Name)) {
         $opts += "/resource:$($item.FullName),$($item.Name)"

@@ -1,8 +1,8 @@
 # RuWing • Русификатор Nuclear Option
 
-**kor1chW · v0.2.3** · [Скачать RuWing.dll](https://github.com/kor1chW/RuWing/releases/download/v0.2.3/RuWing.dll) · [Результаты проверок](QA.md)
+**kor1chW · v0.2.5** · [Скачать RuWing.dll](https://github.com/kor1chW/RuWing/releases/download/v0.2.5/RuWing.dll) · [Результаты проверок](QA.md)
 
-Клиентская русификация Nuclear Option 0.35 для Windows x64, Unity 6 и BepInEx 5. Мод создан с использованием ИИ. Сборка для открытого тестирования. Это неофициальный проект.
+Клиентская русификация Nuclear Option 0.35.2 для Windows x64, Unity 6 и BepInEx 5. Мод создан с использованием ИИ. Сборка для открытого тестирования. Это неофициальный проект.
 
 ## Установка
 

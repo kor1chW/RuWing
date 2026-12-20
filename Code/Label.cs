@@ -12,7 +12,7 @@ namespace RuWing {
         readonly Text old;
         readonly RectTransform rect;
         RectTransform boundary,slider;
-        bool skip,busy,changed,badge,filter,inSettings,instruments,mainNavigation;
+        bool skip,busy,changed,badge,filter,inSettings,instruments,mainNavigation,weaponOption;
         Transform tags;
         float usableRow=-1;
         string container;
@@ -68,6 +68,9 @@ namespace RuWing {
             if(toggle && toggle.transform!=rect && rect.parent==toggle.transform)boundary=toggle.transform as RectTransform;
             if(slide && rect.parent==slide.transform)slider=slide.transform as RectTransform;
             container=rect.parent?rect.parent.name:"";
+            // TMP dropdown items are toggles. The general toggle padding must not
+            // shift just the translated rows in the weapon selector.
+            weaponOption=tmp && graphic.name=="Item Label" && graphic.GetComponentInParent<WeaponSelector>();
             if(tmp && container.StartsWith("MissionSelectItem",StringComparison.Ordinal))tags=rect.parent.Find("Tag List");
             for(var p=rect.transform;p!=null;p=p.parent){
                 string key=p.name.ToLowerInvariant();
@@ -194,10 +197,10 @@ namespace RuWing {
             try{
                 changed=true;original=source;translated=ru;limit=bound;
                 width=rect.rect.width;height=rect.rect.height;
-                bool button=boundary && bound>10 && height>10 && ru.IndexOf('\n')<0 && ru.Length<80;
+                bool button=!weaponOption && boundary && bound>10 && height>10 && ru.IndexOf('\n')<0 && ru.Length<80;
                 if(tmp){
                     tmp.font=plugin.mono;
-                    tmp.fontSharedMaterial=plugin.mono.material;
+                    tmp.fontSharedMaterial=plugin.TranslationMaterial(font,material);
                     tmp.characterSpacing=0;
                     if(social || bookStats || bookBody){
                         tmp.fontStyle=social && source=="Block Lists"?FontStyles.Bold:FontStyles.Normal;
